@@ -1,0 +1,46 @@
+{
+  "dashboard": {
+    "title": "CDC Platform - Production Monitoring",
+    "tags": ["cdc", "production"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "title": "Uptime",
+        "type": "stat",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "cdc_uptime_seconds", "legendFormat": "Uptime (s)" }]
+      },
+      {
+        "title": "Total Projects",
+        "type": "stat",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "cdc_projects_total", "legendFormat": "Projects" }]
+      },
+      {
+        "title": "Pending Approvals",
+        "type": "stat",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "cdc_pending_approvals", "legendFormat": "Pending" }]
+      },
+      {
+        "title": "Active Users",
+        "type": "stat",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "cdc_users_total", "legendFormat": "Users" }]
+      },
+      {
+        "title": "API Request Rate",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "rate(http_requests_total[5m])", "legendFormat": "{{method}} {{path}}" }]
+      },
+      {
+        "title": "Database Latency",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [{ "expr": "cdc_db_latency_seconds", "legendFormat": "Latency" }]
+      }
+    ]
+  },
+  "overwrite": true
+}

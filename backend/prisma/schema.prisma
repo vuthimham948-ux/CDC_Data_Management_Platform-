@@ -1,0 +1,432 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  INVESTOR
+  MINISTRY_OFFICER
+  DONOR
+  ANALYST
+}
+
+enum ProjectStatus {
+  DRAFT
+  PENDING_VALIDATION
+  PENDING_MINISTRY_REVIEW
+  PENDING_CDC_REVIEW
+  PENDING_COUNCIL_APPROVAL
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  ON_HOLD
+  COMPLETED
+}
+
+enum ApprovalAction {
+  SUBMIT
+  VALIDATE
+  REVIEW
+  APPROVE
+  REJECT
+  RETURN_FOR_REVISION
+  WITHDRAW
+}
+
+enum ODAStatus {
+  PROPOSED
+  NEGOTIATING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  SUSPENDED
+}
+
+enum DocumentCategory {
+  PROJECT_PROPOSAL
+  FEASIBILITY_STUDY
+  ENVIRONMENTAL_IMPACT
+  LEGAL_AGREEMENT
+  FINANCIAL_REPORT
+  PROGRESS_REPORT
+  MINISTRY_APPROVAL
+  COUNCIL_DECISION
+  OTHER
+}
+
+enum NotificationType {
+  SUBMISSION
+  APPROVAL
+  REJECTION
+  RETURN_FOR_REVISION
+  COMMENT
+  DEADLINE_REMINDER
+  SYSTEM
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  role            UserRole  @default(INVESTOR)
+  organization    String?
+  position        String?
+  phone           String?
+  isActive        Boolean   @default(true)
+  isVerified      Boolean   @default(false)
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  refreshToken    String?
+
+  mfaSecret       String?
+  mfaBackupCodes  Json?
+  mfaEnabled      Boolean   @default(false)
+
+  investmentProjects InvestmentProject[]
+  odaProjects        ODAProject[]
+  approvals          Approval[]
+  documents          Document[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  sentNotifications  Notification[] @relation("SentNotifications")
+  complianceRecords  ComplianceRecord[]
+  donors             Donor[]
+  calendarEvents     CalendarEvent[]
+  reports            Report[]
+
+  @@map("users")
+}
+
+model InvestmentProject {
+  id                  String        @id @default(uuid())
+  projectId           String        @unique
+  titleKh             String?
+  titleEn             String
+  description         String?
+  sector              Sector        @default(OTHER)
+  subSector           String?
+  investmentType      InvestmentType @default(FOREIGN_DIRECT)
+  totalInvestment     Decimal       @db.Decimal(18, 2)
+  capitalSource       String?
+  province            Province
+  district            String?
+  commune             String?
+  address             String?
+  status              ProjectStatus @default(DRAFT)
+  submittedAt         DateTime?
+  decisionAt          DateTime?
+
+  investorId          String
+  investor            User          @relation(fields: [investorId], references: [id])
+
+  approvals           Approval[]
+  documents           Document[]
+
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([status])
+  @@index([sector])
+  @@index([province])
+  @@index([investorId])
+  @@map("investment_projects")
+}
+
+model ODAProject {
+  id                  String        @id @default(uuid())
+  projectId           String        @unique
+  titleKh             String?
+  titleEn             String
+  description         String?
+  donorName           String
+  donorContact        String?
+  fundingAmount       Decimal       @db.Decimal(18, 2)
+  fundingCurrency     String        @default("USD")
+  disbursedAmount     Decimal       @default(0) @db.Decimal(18, 2)
+  startDate           DateTime
+  endDate             DateTime
+  status              ODAStatus     @default(PROPOSED)
+  province            Province
+  sector              Sector        @default(OTHER)
+  implementingAgency  String
+
+  donorId             String
+  donor               User          @relation(fields: [donorId], references: [id])
+
+  documents           Document[]
+  approvals           Approval[]
+
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([status])
+  @@index([province])
+  @@index([donorId])
+  @@map("oda_projects")
+}
+
+model Approval {
+  id              String          @id @default(uuid())
+  stage           Int             @default(1)
+  totalStages     Int             @default(1)
+  action          ApprovalAction
+  comments        String?
+  isApproved      Boolean?
+
+  approverId      String
+  approver        User            @relation(fields: [approverId], references: [id])
+
+  investmentProjectId String?
+  investmentProject   InvestmentProject? @relation(fields: [investmentProjectId], references: [id])
+  odaProjectId        String?
+  odaProject          ODAProject?        @relation(fields: [odaProjectId], references: [id])
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([investmentProjectId])
+  @@index([odaProjectId])
+  @@index([approverId])
+  @@map("approvals")
+}
+
+model Document {
+  id              String            @id @default(uuid())
+  originalName    String
+  storedName      String
+  mimeType        String
+  size            Int
+  category        DocumentCategory  @default(OTHER)
+  description     String?
+  version         Int               @default(1)
+  isEncrypted     Boolean           @default(true)
+  accessLevel     String            @default("CONFIDENTIAL")
+  checksum        String?
+
+  uploaderId      String
+  uploader        User              @relation(fields: [uploaderId], references: [id])
+
+  investmentProjectId String?
+  investmentProject   InvestmentProject? @relation(fields: [investmentProjectId], references: [id])
+  odaProjectId        String?
+  odaProject          ODAProject?        @relation(fields: [odaProjectId], references: [id])
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([investmentProjectId])
+  @@index([odaProjectId])
+  @@index([uploaderId])
+  @@map("documents")
+}
+
+model AuditLog {
+  id              String    @id @default(uuid())
+  action          String
+  entity          String
+  entityId        String
+  previousValues  Json?
+  newValues       Json?
+  ipAddress       String?
+  userAgent       String?
+
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([entity])
+  @@index([entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id              String           @id @default(uuid())
+  type            NotificationType
+  title           String
+  message         String
+  isRead          Boolean          @default(false)
+
+  recipientId     String
+  recipient       User             @relation(fields: [recipientId], references: [id])
+
+  senderId        String?
+  sender          User?            @relation("SentNotifications", fields: [senderId], references: [id])
+
+  entityType      String?
+  entityId        String?
+
+  createdAt       DateTime         @default(now())
+
+  @@index([recipientId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model TelegramConfig {
+  id        String   @id @default(uuid())
+  userId    String
+  chatId    String
+  username  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, chatId])
+  @@map("telegram_configs")
+}
+
+enum ComplianceStatus {
+  PENDING_REVIEW
+  COMPLIANT
+  NON_COMPLIANT
+}
+
+model ComplianceRecord {
+  id          String           @id @default(uuid())
+  title       String
+  description String?
+  category    String
+  status      ComplianceStatus @default(PENDING_REVIEW)
+  projectId   String?
+  dueDate     DateTime?
+  createdById String
+  createdBy   User             @relation(fields: [createdById], references: [id])
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([createdById])
+  @@index([status])
+  @@map("compliance_records")
+}
+
+model Donor {
+  id            String   @id @default(uuid())
+  name          String
+  country       String?
+  contactEmail  String?
+  contactPhone  String?
+  website       String?
+  focusSector   String?
+  totalFunding  Float    @default(0)
+  activeProjects Int     @default(0)
+  createdById   String
+  createdBy     User     @relation(fields: [createdById], references: [id])
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([createdById])
+  @@map("donors")
+}
+
+model CalendarEvent {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  type        String   @default("meeting")
+  date        DateTime
+  location    String?
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdById])
+  @@index([date])
+  @@map("calendar_events")
+}
+
+model SystemSetting {
+  id        String @id @default(uuid())
+  key       String @unique
+  value     Json
+  section   String @default("general")
+
+  @@map("system_settings")
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  name        String
+  type        String
+  format      String   @default("pdf")
+  fileSize    Int?
+  filePath    String?
+  summary     String?
+  dateFrom    DateTime?
+  dateTo      DateTime?
+  generatedById String?
+  generatedBy User?    @relation(fields: [generatedById], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([generatedById])
+  @@map("reports")
+}
+
+enum Sector {
+  AGRICULTURE
+  INDUSTRY
+  TOURISM
+  INFRASTRUCTURE
+  ENERGY
+  EDUCATION
+  HEALTH
+  TECHNOLOGY
+  BANKING_FINANCE
+  CONSTRUCTION
+  TRANSPORT
+  TELECOMMUNICATION
+  MINING
+  OTHER
+}
+
+enum InvestmentType {
+  FOREIGN_DIRECT
+  LOCAL_INVESTMENT
+  PUBLIC_PRIVATE_PARTNERSHIP
+  JOINT_VENTURE
+}
+
+enum Province {
+  PHNOM_PENH
+  KANDAL
+  PREAH_VIHEAR
+  SIEM_REAP
+  BATTAMBANG
+  PURSAT
+  KAMPONG_CHAM
+  KAMPONG_CHHNANG
+  KAMPONG_SPEU
+  KAMPONG_THOM
+  KAMPOT
+  KEP
+  KRATIE
+  MONDULKIRI
+  OTDAR_MEANCHEY
+  PAILIN
+  PREAH_SIHANOUK
+  PREY_VENG
+  RATANAKIRI
+  STUNG_TRENG
+  SVAY_RIENG
+  TAKEO
+  TBONG_KHMUM
+  KOH_KONG
+  BANTEAY_MEANCHEY
+}

@@ -1,0 +1,16 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.local
+*.log
+coverage
+test
+src/**/*.spec.ts
+src/**/*.test.ts
+prisma/seed.ts
+node_modules
+npm-debug.log*
+Dockerfile
+.dockerignore
